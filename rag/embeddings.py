@@ -41,6 +41,8 @@ class EmbeddingProvider(ABC):
         ...
 
 
+# [原 Claude] class VoyageEmbeddingProvider(EmbeddingProvider):
+# [改 Foundry] 改为 AzureAIEmbeddingProvider；调用方式从 voyageai.Client → azure-ai-inference EmbeddingsClient
 class AzureAIEmbeddingProvider(EmbeddingProvider):
     """Azure AI Foundry Embedding，支持 text-embedding-3-large 等模型。
 
@@ -49,6 +51,8 @@ class AzureAIEmbeddingProvider(EmbeddingProvider):
     批次大小 96 可在吞吐量与 API 限速之间取得平衡。
     """
 
+    # [原 Claude/Voyage] MODEL = "voyage-3"; DIMENSION = 1024; BATCH_SIZE = 128
+    # [改 Foundry] 模型由外部传入，维度动态探测（或查表），批次大小调整为 96
     BATCH_SIZE = 96
     # 常见模型维度映射（用于快速初始化，不依赖 API 调用）
     _KNOWN_DIMENSIONS: dict[str, int] = {
@@ -60,6 +64,8 @@ class AzureAIEmbeddingProvider(EmbeddingProvider):
     }
 
     def __init__(self, model_name: str) -> None:
+        # [原 Claude/Voyage] def __init__(self, api_key: str): self._client = voyageai.Client(api_key=api_key)
+        # [改 Foundry] 接受模型名称；客户端改为 azure-ai-inference EmbeddingsClient，需要 endpoint + credential
         from azure.ai.inference import EmbeddingsClient
         from azure.core.credentials import AzureKeyCredential
 
@@ -75,6 +81,9 @@ class AzureAIEmbeddingProvider(EmbeddingProvider):
             self._dimension = len(sample_embedding)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        # [原 Claude/Voyage] self._client.embed(batch, model=self.MODEL, input_type="document")
+        # [改 Foundry] self._client.embed(input=batch, model=self._model)，无 input_type 参数
+        #              返回结构从 result.embeddings → [item.embedding for item in result.data]
         all_embeddings: list[list[float]] = []
         for i in range(0, len(texts), self.BATCH_SIZE):
             batch = texts[i : i + self.BATCH_SIZE]
@@ -86,6 +95,8 @@ class AzureAIEmbeddingProvider(EmbeddingProvider):
         return all_embeddings
 
     def embed_query(self, text: str) -> list[float]:
+        # [原 Claude/Voyage] self._client.embed([text], model=self.MODEL, input_type="query").embeddings[0]
+        # [改 Foundry] result.data[0].embedding
         result = self._client.embed(input=[text], model=self._model)
         embedding = result.data[0].embedding
         self._ensure_dimension(embedding)
@@ -103,7 +114,8 @@ class ChromaDefaultEmbeddingProvider(EmbeddingProvider):
     """ChromaDB 内置 all-MiniLM-L6-v2 embedding。
 
     无需 API Key，完全本地运行（通过 onnxruntime 推理）。
-    维度 384，质量略低于 Voyage AI，但适合演示和离线场景。
+    # [原 Claude/Voyage] 质量略低于 Voyage AI，但适合演示和离线场景。
+    维度 384，质量略低于 Azure AI Foundry embedding 模型，但适合演示和离线场景。
     ChromaDB 内部已处理模型加载和缓存，这里仅作接口适配。
     """
 
@@ -127,9 +139,13 @@ class ChromaDefaultEmbeddingProvider(EmbeddingProvider):
 def get_embedding_provider() -> EmbeddingProvider:
     """工厂函数：根据环境变量选择 embedding 提供商。
 
+    # [原 Claude/Voyage] 判断 VOYAGE_API_KEY → VoyageEmbeddingProvider(api_key=api_key)
+    # [改 Foundry]       判断 AZURE_AI_EMBEDDING_MODEL → AzureAIEmbeddingProvider(model_name=...)
     优先级：AZURE_AI_EMBEDDING_MODEL 存在 → AzureAIEmbeddingProvider
            否则                           → ChromaDefaultEmbeddingProvider
     """
+    # [原 Claude/Voyage] api_key = os.getenv("VOYAGE_API_KEY")
+    # [改 Foundry]       model_name = os.getenv("AZURE_AI_EMBEDDING_MODEL")
     model_name = os.getenv("AZURE_AI_EMBEDDING_MODEL")
     if model_name:
         logger.info("Embedding provider: Azure AI Foundry (%s)", model_name)

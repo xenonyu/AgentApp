@@ -1,5 +1,7 @@
 import os
 
+# [原 Claude] from langchain_anthropic import ChatAnthropic
+# [改 Foundry] 换用 langchain-azure-ai 包的 AzureAIChatCompletionsModel
 from azure.core.credentials import AzureKeyCredential
 from langchain_azure_ai.chat_models import AzureAIChatCompletionsModel
 from langchain_core.messages import SystemMessage
@@ -31,12 +33,17 @@ ALL_TOOLS = [
     delete_knowledge,
 ]
 
+# [原 Claude] _model: ChatAnthropic | None = None
 _model: AzureAIChatCompletionsModel | None = None
 
 
+# [原 Claude] def get_model() -> ChatAnthropic:
 def get_model() -> AzureAIChatCompletionsModel:
     global _model
     if _model is None:
+        # [原 Claude] model_name = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
+        # [原 Claude] _model = ChatAnthropic(model=model_name).bind_tools(ALL_TOOLS)
+        # [改 Foundry] 需要 endpoint + AzureKeyCredential；默认模型从 claude-sonnet-4-6 → gpt-4o
         endpoint = os.environ["AZURE_AI_ENDPOINT"]
         api_key = os.environ["AZURE_AI_API_KEY"]
         model_name = os.getenv("AZURE_AI_MODEL", "gpt-4o")
